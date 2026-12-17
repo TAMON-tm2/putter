@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "パターゴルフ",
+    "slug": "putter",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "owner": "tamonitlab",
+    "extra": {
+      "eas": {
+        "projectId": "ceee1cce-912d-4988-8732-bc3d7975ce72"
+      }
+    }
+  }
+}
