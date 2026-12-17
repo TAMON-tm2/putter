@@ -3,3 +3,7 @@
 dist/
 web-build/
 *.log
+
+# 秘密の設定（API キーなど）は上げない
+.env
+.env.*
