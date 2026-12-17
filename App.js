@@ -4,6 +4,7 @@ import { Dimensions, PanResponder, Pressable, StyleSheet, Text, View } from 'rea
 import Svg, { Circle, G, Line, Polygon, Polyline, Rect } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
+import { LangToggle, useDocTitle, useLang } from './lang';
 
 const KEY = 'putter:v1';
 const CW = 100; // コースの幅（単位）
@@ -80,28 +81,85 @@ function step(b, c, dt) {
 // 1 ラウンドの打ち方で性格診断（上から順に当てはまったものになる）
 const TYPES = [
   { name: '恐れ知らずの冒険家', emoji: '🌊', test: (m) => m.water >= m.th,
-    text: '池があっても気にせず攻めました。リスクより楽しさを選び、新しいことに飛び込める人です。' },
+    text: '池があっても気にせず攻めました。リスクより楽しさを選び、新しいことに飛び込める人です。',
+    en: ['Fearless Adventurer', 'Water hazards did not stop you. You pick fun over risk and dive into new things.'] },
   { name: 'こだわらない自由人', emoji: '🎈', test: (m) => m.giveup >= m.th,
-    text: 'うまくいかなくても、さらっと次へ。ひとつの失敗を引きずらない、身軽な人です。' },
+    text: 'うまくいかなくても、さらっと次へ。ひとつの失敗を引きずらない、身軽な人です。',
+    en: ['Carefree Spirit', "When it doesn't work out, you simply move on. You never let one miss weigh you down."] },
   { name: '戦略家の名手', emoji: '🧠', test: (m) => m.diff <= 0 && m.aim >= 2.5,
-    text: 'じっくり狙いを定めて、パー以内で回りました。先を読んで計画どおりに結果を出す人です。' },
+    text: 'じっくり狙いを定めて、パー以内で回りました。先を読んで計画どおりに結果を出す人です。',
+    en: ['Master Strategist', 'You aimed carefully and finished at par or better. You think ahead and deliver as planned.'] },
   { name: '天才肌', emoji: '✨', test: (m) => m.diff <= 0,
-    text: 'あまり迷わずに、パー以内で回りました。感覚でつかんで、さらっとこなしてしまう人です。' },
+    text: 'あまり迷わずに、パー以内で回りました。感覚でつかんで、さらっとこなしてしまう人です。',
+    en: ['Natural Talent', 'Little hesitation, yet par or better. You get the feel of things and make it look easy.'] },
   { name: 'パワー全開の情熱家', emoji: '🔥', test: (m) => m.power >= 0.75,
-    text: 'いつも強めに打っていました。気持ちがまっすぐで、全力でぶつかっていく人です。' },
+    text: 'いつも強めに打っていました。気持ちがまっすぐで、全力でぶつかっていく人です。',
+    en: ['Full-Power Enthusiast', 'You always hit hard. Honest and wholehearted, you give everything your all.'] },
   { name: '繊細な慎重派', emoji: '🪶', test: (m) => m.power <= 0.35,
-    text: 'そっと弱めに打っていました。まわりをよく見て、ていねいに物事を進める人です。' },
+    text: 'そっと弱めに打っていました。まわりをよく見て、ていねいに物事を進める人です。',
+    en: ['Gentle and Careful', 'You tapped the ball softly. You watch your surroundings and handle things with care.'] },
   { name: 'ひらめきの発想家', emoji: '💡', test: (m) => m.bounce >= 0.4,
-    text: '壁を使ったクッションショットが多めでした。まっすぐ以外の道を見つけるのが得意な人です。' },
+    text: '壁を使ったクッションショットが多めでした。まっすぐ以外の道を見つけるのが得意な人です。',
+    en: ['Creative Thinker', 'You often banked shots off the walls. You are good at finding a way other than straight ahead.'] },
   { name: '直感で動く行動派', emoji: '🏃', test: (m) => m.aim < 1.0,
-    text: '狙う時間が短く、すぐに打っていました。考えるより先に動いて、流れをつかむ人です。' },
+    text: '狙う時間が短く、すぐに打っていました。考えるより先に動いて、流れをつかむ人です。',
+    en: ['Instinctive Doer', 'You aimed quickly and swung right away. You act first and ride the momentum.'] },
   { name: 'じっくり思索家', emoji: '🐢', test: (m) => m.aim > 3.0,
-    text: '一打ごとに時間をかけていました。納得するまで考えてから動く、思慮深い人です。' },
+    text: '一打ごとに時間をかけていました。納得するまで考えてから動く、思慮深い人です。',
+    en: ['Thoughtful Planner', 'You took your time on every shot. You think it through before you move.'] },
   { name: 'バランスのとれた常識人', emoji: '⚖️', test: () => true,
-    text: '強さも狙う時間も、ちょうどまん中。どんな場面でも落ち着いて対応できる人です。' },
+    text: '強さも狙う時間も、ちょうどまん中。どんな場面でも落ち着いて対応できる人です。',
+    en: ['Well-Balanced Realist', 'Power and aim time right in the middle. You stay calm in any situation.'] },
 ];
 
+// 画面の言葉
+const T = {
+  ja: {
+    docTitle: 'パターゴルフ｜6ホールのミニゴルフ',
+    roundOver: 'ラウンド終了', hole: (i, n) => `ホール ${i} / ${n}`,
+    headSmall: (par, s, tot) => `パー ${par}　打数 ${s}　合計 ${tot}`,
+    water: '池ポチャ！ 1 打罰で打ち直し',
+    names: { ace: 'ホールインワン！', '-3': 'アルバトロス！', '-2': 'イーグル！', '-1': 'バーディー！', 0: 'パー', 1: 'ボギー', 2: 'ダブルボギー' },
+    giveup: 'ギブアップ',
+    strokesPar: (s, p) => `${s} 打（パー ${p}）`,
+    holeHead: 'このホールの打ち方でわかる あなたの性格',
+    nextHole: '次のホールへ', seeResult: '結果を見る',
+    total: (n) => `合計 ${n} 打`, vsPar: (p, d) => `パー ${p} に対して ${d}`, newBest: '　🎉 ベスト更新',
+    roundHead: '6 ホール全体の打ち方でわかる あなたの性格',
+    top: (n, t, k) => `これまで ${n} ラウンドでいちばん多いのは「${t}」（${k} 回）`,
+    bestRounds: (b, r) => `ベスト ${b} 打　回った回数 ${r}`,
+    again: 'もう一度回る',
+    power: (p) => `強さ ${p}%　離すと打ちます`,
+    hint: 'どこでもいいので、打ちたい向きと反対へ引っぱって離す',
+    best: (b, p) => `ベスト ${b == null ? '—' : `${b} 打`}（6 ホール・パー ${p}）`,
+    basis: (m) => `平均の強さ ${Math.round(m.power * 100)}%・狙う時間 ${m.aim.toFixed(1)} 秒・壁に当てた打 ${Math.round(m.bounce * 100)}%・池 ${m.water} 回`,
+  },
+  en: {
+    docTitle: 'Putter Golf | A 6-hole mini golf game',
+    roundOver: 'Round complete', hole: (i, n) => `Hole ${i} / ${n}`,
+    headSmall: (par, s, tot) => `Par ${par}　Strokes ${s}　Total ${tot}`,
+    water: 'Splash! +1 penalty stroke, replay',
+    names: { ace: 'Hole in one!', '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', 0: 'Par', 1: 'Bogey', 2: 'Double bogey' },
+    giveup: 'Gave up',
+    strokesPar: (s, p) => `${s} strokes (par ${p})`,
+    holeHead: 'What this hole says about you',
+    nextHole: 'Next hole', seeResult: 'See results',
+    total: (n) => `Total ${n} strokes`, vsPar: (p, d) => `${d} vs. par ${p}`, newBest: '　🎉 New best',
+    roundHead: 'What your 6-hole round says about you',
+    top: (n, t, k) => `Most common in your ${n} rounds: "${t}" (${k} times)`,
+    bestRounds: (b, r) => `Best ${b} strokes　Rounds played ${r}`,
+    again: 'Play again',
+    power: (p) => `Power ${p}% — release to putt`,
+    hint: 'Drag anywhere, away from where you want to putt, then release',
+    best: (b, p) => `Best ${b == null ? '—' : `${b} strokes`} (6 holes, par ${p})`,
+    basis: (m) => `Avg. power ${Math.round(m.power * 100)}% · Aim time ${m.aim.toFixed(1)}s · Wall shots ${Math.round(m.bounce * 100)}% · Water ${m.water}`,
+  },
+};
+const typeName = (t, lang) => (lang === 'en' ? t.en[0] : t.name);
+const typeText = (t, lang) => (lang === 'en' ? t.en[1] : t.text);
+
 // th：池・ギブアップを何回で「当てはまる」とするか（ラウンド全体は 2、1 ホールは 1）
+// 言葉は表示のときに選ぶので、ここでは当てはまったタイプと材料だけ返す
 function diagnose(shots, water, giveup, diff, th = 2) {
   const n = Math.max(1, shots.length);
   const m = {
@@ -110,15 +168,27 @@ function diagnose(shots, water, giveup, diff, th = 2) {
     aim: shots.reduce((a, s) => a + s.aim, 0) / n,
     bounce: shots.filter((s) => s.bounce).length / n,
   };
-  const t = TYPES.find((x) => x.test(m));
-  const basis = `平均の強さ ${Math.round(m.power * 100)}%・狙う時間 ${m.aim.toFixed(1)} 秒・壁に当てた打 ${Math.round(m.bounce * 100)}%・池 ${water} 回`;
-  return { name: t.name, emoji: t.emoji, text: t.text, basis };
+  return { t: TYPES.find((x) => x.test(m)), m };
 }
 
-function scoreName(strokes, par) {
-  if (strokes === 1) return 'ホールインワン！';
+function scoreName(strokes, par, L) {
+  if (strokes === 1) return L.names.ace;
   const d = strokes - par;
-  return { '-3': 'アルバトロス！', '-2': 'イーグル！', '-1': 'バーディー！', 0: 'パー', 1: 'ボギー', 2: 'ダブルボギー' }[d] || `+${d}`;
+  return L.names[d] || `+${d}`;
+}
+
+// 性格診断の囲み
+function Diag({ d, head, lang, L, top, rounds }) {
+  if (!d) return null;
+  return (
+    <View style={st.diag}>
+      <Text style={st.diagHead}>{head}</Text>
+      <Text style={st.diagName}>{d.t.emoji} {typeName(d.t, lang)}</Text>
+      <Text style={st.diagText}>{typeText(d.t, lang)}</Text>
+      <Text style={st.diagBasis}>{L.basis(d.m)}</Text>
+      {top && <Text style={st.diagTop}>{L.top(rounds, `${top.t.emoji} ${typeName(top.t, lang)}`, top.n)}</Text>}
+    </View>
+  );
 }
 const fmt = (d) => (d === 0 ? '±0' : d > 0 ? `+${d}` : `${d}`);
 
@@ -138,6 +208,9 @@ function Chevrons({ s }) {
 }
 
 export default function App() {
+  const [lang, setLang] = useLang();
+  const L = T[lang];
+  useDocTitle(L.docTitle);
   const [holeIdx, setHoleIdx] = useState(0);
   const [strokes, setStrokes] = useState(0);
   const [scores, setScores] = useState([]); // 終わったホールの打数
@@ -179,7 +252,7 @@ export default function App() {
     if (!sunk) giveRef.current += 1;
     // このホールだけの打ち方で診断
     const hd = diagnose(shotsRef.current.slice(holeStart.current), holeWater.current, sunk ? 0 : 1, n - c.par, 1);
-    setDone({ strokes: n, name: sunk ? scoreName(n, c.par) : 'ギブアップ', sunk, diag: hd });
+    setDone({ strokes: n, sunk, diag: hd });
   };
 
   // ボールが動いている間のアニメーション
@@ -203,7 +276,7 @@ export default function App() {
         setStrokes((s) => s + 1);
         waterRef.current += 1;
         holeWater.current += 1;
-        setToast('池ポチャ！ 1 打罰で打ち直し');
+        setToast('water');
         setMoving(false);
         if (strokesRef.current + 1 >= MAX_STROKES) endHole(MAX_STROKES, false);
         return;
@@ -257,10 +330,9 @@ export default function App() {
       const total = sc.reduce((a, b) => a + b, 0);
       const totalPar = COURSES.reduce((a, x) => a + x.par, 0);
       const d = diagnose(shotsRef.current, waterRef.current, giveRef.current, total - totalPar);
-      const types = { ...(saved.types || {}), [d.name]: ((saved.types || {})[d.name] || 0) + 1 };
+      const types = { ...(saved.types || {}), [d.t.name]: ((saved.types || {})[d.t.name] || 0) + 1 };
       const top = Object.entries(types).sort((a, b) => b[1] - a[1])[0];
-      const topT = TYPES.find((x) => x.name === top[0]);
-      d.top = top[1] >= 2 ? { name: topT.name, emoji: topT.emoji, n: top[1] } : null;
+      d.top = top[1] >= 2 ? { t: TYPES.find((x) => x.name === top[0]), n: top[1] } : null;
       setDiag(d);
       const ns = { best: saved.best == null ? total : Math.min(saved.best, total), rounds: saved.rounds + 1, types, newBest: saved.best == null || total < saved.best };
       setSaved(ns);
@@ -311,9 +383,10 @@ export default function App() {
   return (
     <View style={st.root}>
       <StatusBar style="light" />
+      <LangToggle lang={lang} setLang={setLang} dark />
       <View style={st.head}>
-        <Text style={st.headBig}>{finished ? 'ラウンド終了' : `ホール ${holeIdx + 1} / ${COURSES.length}`}</Text>
-        {!finished && <Text style={st.headSmall}>パー {c.par}　打数 {strokes}　合計 {scores.length ? fmt(totalSoFar - parSoFar) : '±0'}</Text>}
+        <Text style={st.headBig}>{finished ? L.roundOver : L.hole(holeIdx + 1, COURSES.length)}</Text>
+        {!finished && <Text style={st.headSmall}>{L.headSmall(c.par, strokes, scores.length ? fmt(totalSoFar - parSoFar) : '±0')}</Text>}
       </View>
 
       <View style={{ width: VW, height: VH }} {...pan.panHandlers}>
@@ -355,23 +428,16 @@ export default function App() {
           </Svg>
         </View>
 
-        {!!toast && <View pointerEvents="none" style={st.toast}><Text style={st.toastText}>{toast}</Text></View>}
+        {!!toast && <View pointerEvents="none" style={st.toast}><Text style={st.toastText}>{L[toast] || toast}</Text></View>}
 
         {done && (
           <View style={st.overlay}>
             <View style={st.card}>
-              <Text style={[st.cardBig, done.strokes < c.par && { color: '#C8102E' }]}>{done.name}</Text>
-              <Text style={st.cardMid}>{done.strokes} 打（パー {c.par}）</Text>
-              {done.diag && (
-                <View style={st.diag}>
-                  <Text style={st.diagHead}>このホールの打ち方でわかる あなたの性格</Text>
-                  <Text style={st.diagName}>{done.diag.emoji} {done.diag.name}</Text>
-                  <Text style={st.diagText}>{done.diag.text}</Text>
-                  <Text style={st.diagBasis}>{done.diag.basis}</Text>
-                </View>
-              )}
+              <Text style={[st.cardBig, done.strokes < c.par && { color: '#C8102E' }]}>{done.sunk ? scoreName(done.strokes, c.par, L) : L.giveup}</Text>
+              <Text style={st.cardMid}>{L.strokesPar(done.strokes, c.par)}</Text>
+              <Diag d={done.diag} head={L.holeHead} lang={lang} L={L} />
               <Pressable style={st.btn} onPress={nextHole}>
-                <Text style={st.btnText}>{holeIdx + 1 < COURSES.length ? '次のホールへ' : '結果を見る'}</Text>
+                <Text style={st.btnText}>{holeIdx + 1 < COURSES.length ? L.nextHole : L.seeResult}</Text>
               </Pressable>
             </View>
           </View>
@@ -380,8 +446,8 @@ export default function App() {
         {finished && (
           <View style={st.overlay}>
             <View style={st.card}>
-              <Text style={st.cardBig}>合計 {totalSoFar} 打</Text>
-              <Text style={st.cardMid}>パー {totalPar} に対して {fmt(totalSoFar - totalPar)}{saved.newBest ? '　🎉 ベスト更新' : ''}</Text>
+              <Text style={st.cardBig}>{L.total(totalSoFar)}</Text>
+              <Text style={st.cardMid}>{L.vsPar(totalPar, fmt(totalSoFar - totalPar))}{saved.newBest ? L.newBest : ''}</Text>
               <View style={st.table}>
                 {scores.map((s, i) => (
                   <View key={i} style={st.cell}>
@@ -391,17 +457,9 @@ export default function App() {
                   </View>
                 ))}
               </View>
-              {diag && (
-                <View style={st.diag}>
-                  <Text style={st.diagHead}>6 ホール全体の打ち方でわかる あなたの性格</Text>
-                  <Text style={st.diagName}>{diag.emoji} {diag.name}</Text>
-                  <Text style={st.diagText}>{diag.text}</Text>
-                  <Text style={st.diagBasis}>{diag.basis}</Text>
-                  {diag.top && <Text style={st.diagTop}>これまで {saved.rounds} ラウンドでいちばん多いのは「{diag.top.emoji} {diag.top.name}」（{diag.top.n} 回）</Text>}
-                </View>
-              )}
-              <Text style={st.cardSmall}>ベスト {saved.best} 打　回った回数 {saved.rounds}</Text>
-              <Pressable style={st.btn} onPress={restart}><Text style={st.btnText}>もう一度回る</Text></Pressable>
+              <Diag d={diag} head={L.roundHead} lang={lang} L={L} top={diag && diag.top} rounds={saved.rounds} />
+              <Text style={st.cardSmall}>{L.bestRounds(saved.best, saved.rounds)}</Text>
+              <Pressable style={st.btn} onPress={restart}><Text style={st.btnText}>{L.again}</Text></Pressable>
             </View>
           </View>
         )}
@@ -409,10 +467,10 @@ export default function App() {
 
       <Text style={st.hint}>
         {aimInfo
-          ? `強さ ${Math.round(aimInfo.power * 100)}%　離すと打ちます`
-          : moving ? '' : !done && !finished ? 'どこでもいいので、打ちたい向きと反対へ引っぱって離す' : ''}
+          ? L.power(Math.round(aimInfo.power * 100))
+          : moving ? '' : !done && !finished ? L.hint : ''}
       </Text>
-      {!finished && <Text style={st.best}>ベスト {saved.best == null ? '—' : `${saved.best} 打`}（6 ホール・パー {totalPar}）</Text>}
+      {!finished && <Text style={st.best}>{L.best(saved.best, totalPar)}</Text>}
     </View>
   );
 }
