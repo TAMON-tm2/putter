@@ -1,6 +1,6 @@
 // パターゴルフ：画面を引っぱって離すとボールを打つ。6 ホールを回って合計打数を競う
 import React, { useEffect, useRef, useState } from 'react';
-import { Dimensions, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Linking, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Polygon, Polyline, Rect } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
@@ -129,6 +129,9 @@ const T = {
     top: (n, t, k) => `これまで ${n} ラウンドでいちばん多いのは「${t}」（${k} 回）`,
     bestRounds: (b, r) => `ベスト ${b} 打　回った回数 ${r}`,
     again: 'もう一度回る',
+    share: '結果をXでシェア',
+    shareText: (total, d, diag) => `パターゴルフ 6ホールを合計${total}打（パー比 ${d}）で回って「${diag}」でした。打ち方で性格が分かるらしい #パターゴルフ診断 #ブラウザゲーム`,
+    shareUrl: 'https://tamon-tm2.github.io/putter/',
     power: (p) => `強さ ${p}%　離すと打ちます`,
     hint: 'どこでもいいので、打ちたい向きと反対へ引っぱって離す',
     best: (b, p) => `ベスト ${b == null ? '—' : `${b} 打`}（6 ホール・パー ${p}）`,
@@ -149,6 +152,9 @@ const T = {
     top: (n, t, k) => `Most common in your ${n} rounds: "${t}" (${k} times)`,
     bestRounds: (b, r) => `Best ${b} strokes　Rounds played ${r}`,
     again: 'Play again',
+    share: 'Share result on X',
+    shareText: (total, d, diag) => `I played 6 holes of Putter Golf in ${total} strokes (${d} vs. par) — "${diag}". Apparently how you putt reveals your personality #webgamedev #indiegame`,
+    shareUrl: 'https://tamon-tm2.github.io/putter/?lang=en',
     power: (p) => `Power ${p}% — release to putt`,
     hint: 'Drag anywhere, away from where you want to putt, then release',
     best: (b, p) => `Best ${b == null ? '—' : `${b} strokes`} (6 holes, par ${p})`,
@@ -157,6 +163,12 @@ const T = {
 };
 const typeName = (t, lang) => (lang === 'en' ? t.en[0] : t.name);
 const typeText = (t, lang) => (lang === 'en' ? t.en[1] : t.text);
+
+// X の投稿画面を開く（投稿はしない。文面と URL を入れた状態で開くだけ）
+const shareOnX = (text, url) => {
+  const intent = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url);
+  Linking.openURL(intent);
+};
 
 // th：池・ギブアップを何回で「当てはまる」とするか（ラウンド全体は 2、1 ホールは 1）
 // 言葉は表示のときに選ぶので、ここでは当てはまったタイプと材料だけ返す
@@ -459,7 +471,12 @@ export default function App() {
               </View>
               <Diag d={diag} head={L.roundHead} lang={lang} L={L} top={diag && diag.top} rounds={saved.rounds} />
               <Text style={st.cardSmall}>{L.bestRounds(saved.best, saved.rounds)}</Text>
-              <Pressable style={st.btn} onPress={restart}><Text style={st.btnText}>{L.again}</Text></Pressable>
+              {diag && (
+                <Pressable style={st.shareBtn} onPress={() => shareOnX(L.shareText(totalSoFar, fmt(totalSoFar - totalPar), typeName(diag.t, lang)), L.shareUrl)}>
+                  <Text style={st.shareText}>{L.share}</Text>
+                </Pressable>
+              )}
+              <Pressable style={[st.btn, diag && st.btnAfterShare]} onPress={restart}><Text style={st.btnText}>{L.again}</Text></Pressable>
             </View>
           </View>
         )}
@@ -502,4 +519,7 @@ const st = StyleSheet.create({
   diagTop: { fontSize: 11, color: '#333', marginTop: 6, textAlign: 'center' },
   btn: { marginTop: 14, backgroundColor: '#2E7D32', borderRadius: 22, paddingVertical: 11, paddingHorizontal: 34 },
   btnText: { color: '#FFF', fontSize: 16, fontWeight: 'bold' },
+  btnAfterShare: { marginTop: 8 },
+  shareBtn: { marginTop: 12, backgroundColor: '#111', borderRadius: 22, paddingVertical: 10, paddingHorizontal: 26 },
+  shareText: { color: '#FFF', fontSize: 15, fontWeight: 'bold' },
 });
